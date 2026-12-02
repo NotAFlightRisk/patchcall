@@ -39,7 +39,7 @@ A few things it does to keep the noise down, and to stay honest:
 - Ranges written in words ("anything before May") don't get guessed at. If the fix is newer than you, they're listed for you to look at by hand, and the page stays off green until you're past it.
 - Exploited-in-the-wild advisories (from [CISA's KEV list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)) get a badge.
 
-It knows the 50-odd most popular self-hosted images out of the box, and reads the `org.opencontainers.image.source` label for everything else. It talks to GitHub, CISA and the image registries, plus whichever alert channels you set up, and nothing else.
+It knows the 50-odd most popular self-hosted images out of the box, and reads the `org.opencontainers.image.source` label for everything else (bar linuxserver's and hotio's, which point at their own Dockerfiles). It talks to GitHub, CISA and the image registries, plus whichever alert channels you set up, and nothing else.
 
 ---
 
