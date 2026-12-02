@@ -89,6 +89,8 @@ func TestVersionFromDigestMatchesWithHeadRequestsOnly(t *testing.T) {
 		switch {
 		case r.URL.Path == "/token":
 			w.Write([]byte(`{"token":"anon"}`))
+		case !strings.HasPrefix(r.URL.Path, "/v2/"):
+			http.NotFound(w, r)
 		case r.Header.Get("Authorization") != "Bearer anon":
 			w.Header().Set("WWW-Authenticate", `Bearer realm="https://`+r.Host+`/token",service="test",scope="repository:app/thing:pull"`)
 			w.WriteHeader(http.StatusUnauthorized)
