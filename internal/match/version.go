@@ -69,3 +69,11 @@ func (v Version) Compare(other Version) int {
 }
 
 func (v Version) Less(other Version) bool { return v.Compare(other) < 0 }
+
+func (v Version) shared(other Version) int {
+	parts := 0
+	for parts < release && v[parts] == other[parts] {
+		parts++
+	}
+	return parts
+}

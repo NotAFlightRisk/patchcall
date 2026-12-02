@@ -36,8 +36,8 @@ func TestIntervalsReadsTheWaysPeopleWriteRanges(t *testing.T) {
 		{"≤ 3.1", []string{"3.1"}, []string{"3.2"}},
 	}
 	for _, tc := range cases {
-		intervals := Intervals(tc.raw)
-		if intervals == nil {
+		intervals, whole := Intervals(tc.raw)
+		if !whole {
 			t.Errorf("%q: didn't parse", tc.raw)
 			continue
 		}
@@ -64,7 +64,7 @@ func TestIntervalsReadsTheWaysPeopleWriteRanges(t *testing.T) {
 
 func TestIntervalsRefusesProse(t *testing.T) {
 	for _, raw := range []string{"<= v2.7.5 (current release)", "> main@4ffa26c9", "<=latest", ""} {
-		if got := Intervals(raw); got != nil {
+		if got, _ := Intervals(raw); got != nil {
 			t.Errorf("%q parsed as %v, wanted nothing", raw, got)
 		}
 	}
@@ -188,7 +188,7 @@ func TestCheckDoesntLetAnOldLineFixHideALaterRegression(t *testing.T) {
 			Affected{Range: ">= 2.8", Patched: "3.0"}),
 		advisory("GHSA-unpatched-line", "high",
 			Affected{Range: "< 2.6", Patched: "2.5"},
-			Affected{Range: ">= 2.8, < 2.10"}),
+			Affected{Range: ">= 2.8, <= 2.10"}),
 		advisory("GHSA-overlap", "medium",
 			Affected{Range: "< 2.5", Patched: "2.5"},
 			Affected{Range: ">= 2.4", Patched: "3.0"}),
@@ -198,6 +198,67 @@ func TestCheckDoesntLetAnOldLineFixHideALaterRegression(t *testing.T) {
 	}
 	if len(result.Unfixed) != 1 || result.Unfixed[0].ID != "GHSA-unpatched-line" {
 		t.Errorf("unfixed = %+v", result.Unfixed)
+	}
+}
+
+func TestCheckCapsEachReleaseLineWithItsOwnFix(t *testing.T) {
+	cases := []struct {
+		raw, patched string
+		caught       map[string]string
+		clear        []string
+	}{
+		{"<26.2.11, <26.4.6", "26.2.11, 26.4.6",
+			map[string]string{"26.2.5": "26.2.11", "26.3.0": "26.4.6", "26.4.5": "26.4.6"},
+			[]string{"26.2.12", "26.4.6"}},
+		{"<1.123.17, <2.5.2", "1.123.17, 2.5.2",
+			map[string]string{"1.100.0": "1.123.17", "2.3.0": "2.5.2"},
+			[]string{"1.123.17", "2.5.2"}},
+		{"< 3.0.1", "2.43.3, 3.0.1", map[string]string{"3.0.0": "3.0.1"}, []string{"2.46.4"}},
+		{"< 2.31.0", "2.31.0, 2.27.7", map[string]string{"2.29.0": "2.31.0"}, []string{"2.27.8"}},
+	}
+	for _, tc := range cases {
+		advisories := []Advisory{advisory("GHSA-lines", "high",
+			Affected{Range: tc.raw, Patched: tc.patched})}
+		for running, fix := range tc.caught {
+			hits := Check(version(t, running), advisories, Scope{}).Hits
+			if len(hits) != 1 || hits[0].Fix != fix {
+				t.Errorf("%q: %s should be fixed by %s, got %+v", tc.raw, running, fix, hits)
+			}
+		}
+		for _, running := range tc.clear {
+			if hits := Check(version(t, running), advisories, Scope{}).Hits; len(hits) != 0 {
+				t.Errorf("%q: %s is fixed, got %+v", tc.raw, running, hits)
+			}
+		}
+	}
+}
+
+func TestCheckTakesAnExclusiveBoundAsTheFixWhenNoneIsListed(t *testing.T) {
+	result := Check(version(t, "2.12.2"), []Advisory{
+		advisory("GHSA-before", "critical", Affected{Range: "< 2.13.0"}),
+		advisory("GHSA-up-to", "high", Affected{Range: "<= v2.14.0"}),
+	}, Scope{})
+	if len(result.Hits) != 1 || result.MoveTo != "2.13.0" {
+		t.Errorf("hits = %+v, move to %q", result.Hits, result.MoveTo)
+	}
+	if len(result.Unfixed) != 1 || result.Unfixed[0].ID != "GHSA-up-to" {
+		t.Errorf("unfixed = %+v", result.Unfixed)
+	}
+}
+
+func TestCheckWatchesPastAHyphenRangeWithWordsAfterIt(t *testing.T) {
+	advisories := []Advisory{advisory("GHSA-tail", "high", Affected{
+		Range: "0.54.1 through 0.55.7 (latest), default config.", Patched: "0.56.1"})}
+	if hits := Check(version(t, "0.55.0"), advisories, Scope{}).Hits; len(hits) != 1 {
+		t.Errorf("0.55.0 is inside the range, got %+v", hits)
+	}
+	result := Check(version(t, "0.55.8"), advisories, Scope{})
+	if len(result.Hits) != 0 || len(result.Unreadable) != 1 || result.Unreadable[0].Fix != "0.56.1" {
+		t.Errorf("0.55.8 should be one to look at by hand, got %+v", result)
+	}
+	result = Check(version(t, "0.56.1"), advisories, Scope{})
+	if len(result.Hits)+len(result.Unreadable) != 0 {
+		t.Errorf("0.56.1 is the fix, got %+v", result)
 	}
 }
 
