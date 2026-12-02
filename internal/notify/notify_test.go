@@ -3,9 +3,11 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 type captured struct {
@@ -21,7 +23,7 @@ func TestSendShapesEachChannelsPayload(t *testing.T) {
 		got = append(got, c)
 	}))
 	defer server.Close()
-	n := New(Config{NtfyURL: server.URL + "/alerts", NtfyToken: "tk", GotifyURL: server.URL + "/gotify/",
+	n := New(Config{NtfyURL: server.URL + "/alerts/", NtfyToken: "tk", GotifyURL: server.URL + "/gotify/",
 		GotifyToken: "gk", AppriseURL: server.URL + "/notify/home"}, server.Client())
 	if err := n.Send(context.Background(), Message{Title: "Immich needs patching", Body: "Move to 3", Urgent: true}); err != nil {
 		t.Fatal(err)
@@ -51,5 +53,18 @@ func TestSendKeepsGoingPastABrokenChannel(t *testing.T) {
 	}
 	if hits != 1 {
 		t.Error("the webhook should still have been sent")
+	}
+}
+
+func TestMailGivesUpOnAServerThatNeverGreets(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := mail(ctx, Config{SMTPURL: "smtp://" + silent.Addr().String()}, Message{}); err == nil {
+		t.Error("want an error once the context ends")
 	}
 }

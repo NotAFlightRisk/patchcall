@@ -3,13 +3,16 @@ package check
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/NotAFlightRisk/patchcall/internal/match"
 	"github.com/NotAFlightRisk/patchcall/internal/notify"
 )
 
@@ -92,6 +95,22 @@ func TestRunAlertsOncePerAdvisory(t *testing.T) {
 	}
 	if feed := fx.checker.Report().Feed; len(feed) != 1 || feed[0].Hit.ID != "GHSA-vw" {
 		t.Errorf("feed = %+v", feed)
+	}
+}
+
+func TestMessageFitsNtfyAndCountsWhatItLeftOut(t *testing.T) {
+	hits := make([]match.Hit, 40)
+	for i := range hits {
+		hits[i] = match.Hit{Advisory: match.Advisory{ID: fmt.Sprintf("GHSA-%d", i), Severity: "low",
+			Summary: strings.Repeat("ünïcödé ", 25)}}
+	}
+	m := (&Checker{}).message(App{}, hits)
+	lines := strings.Split(m.Body, "\n")
+	shown := len(lines) - 3
+	more := fmt.Sprintf("And %d more on the page.", len(hits)-shown)
+	if len(m.Body) >= 4096 || lines[len(lines)-1] != more || len(m.Advisories) != len(hits) {
+		t.Errorf("body = %d bytes ending %q, advisories = %d", len(m.Body), lines[len(lines)-1],
+			len(m.Advisories))
 	}
 }
 
