@@ -30,32 +30,33 @@ func bound(raw string) *Version {
 	return &version
 }
 
-// Intervals reads a hand-written range like ">= 2.0, < 2.4.1" or "1.0 - 1.3",
-// or returns nil when it's prose that can't be trusted
-func Intervals(raw string) []Interval {
+// Intervals reads a hand-written range like ">= 2.0, < 2.4.1" or "1.0 - 1.3", and says if it
+// read all of it. Prose that can't be trusted comes back nil
+func Intervals(raw string) ([]Interval, bool) {
 	text := symbols.Replace(strings.ToLower(strings.TrimSpace(raw)))
 	switch {
 	case text == "":
-		return nil
+		return nil, false
 	case text == "*" || text == "all" || text == "all versions":
-		return []Interval{{LoIncl: true}}
+		return []Interval{{LoIncl: true}}, true
 	}
 	if found := hyphen.FindStringSubmatch(text); found != nil {
-		return []Interval{{Lo: *bound(found[1]), LoIncl: true, Hi: bound(found[2]), HiIncl: true}}
+		lo, hi := *bound(found[1]), bound(found[2])
+		return []Interval{{Lo: lo, LoIncl: true, Hi: hi, HiIncl: true}}, found[0] == text
 	}
 	if found := trailing.FindStringSubmatch(text); found != nil {
-		return []Interval{{LoIncl: true, Hi: bound(found[1])}}
+		return []Interval{{LoIncl: true, Hi: bound(found[1])}}, true
 	}
 	if found := wildcard.FindStringSubmatch(text); found != nil {
 		lo := *bound(found[1] + "." + found[2])
 		lo[release] = 0
 		hi := lo
 		hi[1]++
-		return []Interval{{Lo: lo, LoIncl: true, Hi: &hi}}
+		return []Interval{{Lo: lo, LoIncl: true, Hi: &hi}}, true
 	}
 	tokens := token.FindAllStringSubmatch(text, -1)
 	if tokens == nil || separator.ReplaceAllString(token.ReplaceAllString(text, ""), "") != "" {
-		return nil
+		return nil, false
 	}
 	var out []Interval
 	var lo *Interval
@@ -88,7 +89,7 @@ func Intervals(raw string) []Interval {
 	if lo != nil {
 		out = append(out, *lo)
 	}
-	return out
+	return out, true
 }
 
 // Fix is a patched version, keeping how the advisory wrote it
@@ -113,8 +114,12 @@ func (iv Interval) Contains(version Version) bool {
 	return above && below
 }
 
-// Capped lets a patched version stand in for a missing or too-generous upper bound
-func (iv Interval) Capped(fixes []Fix) Interval {
+// Capped lets a patched version stand in for a missing or too-generous upper bound. With no
+// lower bound to go on, only the fix on the running version's own line gets a say
+func (iv Interval) Capped(fixes []Fix, running Version) Interval {
+	if iv.Lo == (Version{}) {
+		fixes = ownLine(running, fixes)
+	}
 	for _, fix := range fixes {
 		if !iv.Lo.Less(fix.Version) {
 			continue
@@ -125,4 +130,22 @@ func (iv Interval) Capped(fixes []Fix) Interval {
 		}
 	}
 	return iv
+}
+
+// ownLine keeps the fixes nearest a version's own line, or the lowest of those above it
+func ownLine(version Version, fixes []Fix) []Fix {
+	most := -1
+	var line []Fix
+	for _, fix := range fixes {
+		switch parts := version.shared(fix.Version); {
+		case parts > most:
+			most, line = parts, []Fix{fix}
+		case parts == most:
+			line = append(line, fix)
+		}
+	}
+	if fix := lowestAbove(version, line); fix != nil {
+		return []Fix{*fix}
+	}
+	return line
 }

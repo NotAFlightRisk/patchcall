@@ -57,7 +57,7 @@ func Check(running Version, advisories []Advisory, scope Scope) Result {
 		})
 		var fixes []Fix
 		for _, a := range affected {
-			fixes = append(fixes, Patched(a.Patched)...)
+			fixes = append(fixes, fixesOf(a)...)
 		}
 		if len(affected) == 0 {
 			continue
@@ -97,18 +97,31 @@ type reach struct {
 func reaching(version Version, affected []Affected) (reached []reach, readable bool) {
 	readable = true
 	for _, a := range affected {
-		intervals := Intervals(a.Range)
-		if intervals == nil {
+		intervals, whole := Intervals(a.Range)
+		if !whole {
 			readable = false
 		}
-		fixes := Patched(a.Patched)
+		fixes := fixesOf(a)
 		for _, iv := range intervals {
-			if capped := iv.Capped(fixes); capped.Contains(version) {
+			if capped := iv.Capped(fixes, version); capped.Contains(version) {
 				reached = append(reached, reach{capped, fixes})
 			}
 		}
 	}
 	return reached, readable
+}
+
+// fixesOf is an entry's patched versions, or else the versions its range stops short of
+func fixesOf(a Affected) []Fix {
+	if fixes := Patched(a.Patched); fixes != nil {
+		return fixes
+	}
+	intervals, _ := Intervals(a.Range)
+	return slices.DeleteFunc(Patched(a.Range), func(fix Fix) bool {
+		return !slices.ContainsFunc(intervals, func(iv Interval) bool {
+			return iv.Hi != nil && !iv.HiIncl && *iv.Hi == fix.Version
+		})
+	})
 }
 
 // firstClear is the lowest fix above you that the advisory no longer catches
