@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/NotAFlightRisk/patchcall/internal/match"
@@ -30,6 +31,8 @@ var (
 	versionEnvs   = []string{"VERSION", "APP_VERSION", "VERSION_TAG"}
 	githubRepo    = regexp.MustCompile(`^(?:https?://|git@)github\.com[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/.*)?$`)
 	lsSuffix      = regexp.MustCompile(`-ls\d+$`)
+	// Repackagers label their own Dockerfile repo, which never has the app's advisories
+	repackagers = []string{"linuxserver", "hotio"}
 )
 
 type Resolver struct {
@@ -52,7 +55,7 @@ func (r *Resolver) Resolve(ctx context.Context, w Workload) Resolved {
 		return out
 	}
 	if out.Repo == "" {
-		out.Problem = "Not in the app map, and the image doesn't name a GitHub repo. " +
+		out.Problem = "Not in the app map, and the image doesn't name the app's GitHub repo. " +
 			"Add it to your overrides file."
 		return out
 	}
@@ -80,7 +83,8 @@ func repoFor(w Workload, app App, mapped bool) (string, string) {
 	case mapped:
 		return app.Repo, "app map"
 	}
-	if found := githubRepo.FindStringSubmatch(w.Labels["org.opencontainers.image.source"]); found != nil {
+	found := githubRepo.FindStringSubmatch(w.Labels["org.opencontainers.image.source"])
+	if found != nil && !slices.Contains(repackagers, strings.ToLower(found[1])) {
 		return found[1] + "/" + found[2], "image label"
 	}
 	return "", ""

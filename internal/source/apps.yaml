@@ -99,6 +99,7 @@
 - name: Grafana
   repo: grafana/grafana
   images: [grafana/grafana, grafana/grafana-oss, grafana/grafana-enterprise]
+  untracked: Publishes its security advisories on grafana.com, not GitHub, since 2023.
 - name: Homepage
   repo: gethomepage/homepage
   images: [ghcr.io/gethomepage/homepage]

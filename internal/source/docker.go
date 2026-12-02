@@ -100,9 +100,9 @@ func (d *Docker) Workloads(ctx context.Context) ([]Workload, error) {
 		if err := d.get(ctx, "/images/"+url.PathEscape(c.ImageID)+"/json", &image); err != nil {
 			return nil, err
 		}
-		ref := c.Image
-		if strings.HasPrefix(ref, "sha256:") && len(image.RepoTags) > 0 {
-			ref = image.RepoTags[0]
+		ref, err := d.imageRef(ctx, c.ID, c.Image, image.RepoTags, image.RepoDigests)
+		if err != nil {
+			return nil, err
 		}
 		seen[c.ImageID] = len(out)
 		out = append(out, Workload{
@@ -114,4 +114,26 @@ func (d *Docker) Workloads(ctx context.Context) ([]Workload, error) {
 		})
 	}
 	return out, nil
+}
+
+// imageRef names a container's image, even once a newer pull has taken its tag away
+func (d *Docker) imageRef(ctx context.Context, id, ref string, tags, digests []string) (string, error) {
+	switch {
+	case !strings.HasPrefix(ref, "sha256:"):
+		return ref, nil
+	case len(tags) > 0:
+		return tags[0], nil
+	}
+	var container struct{ Config struct{ Image string } }
+	if err := d.get(ctx, "/containers/"+url.PathEscape(id)+"/json", &container); err != nil {
+		return "", err
+	}
+	if image := container.Config.Image; image != "" && !strings.HasPrefix(image, "sha256:") {
+		return image, nil
+	}
+	if len(digests) > 0 {
+		name, _, _ := strings.Cut(digests[0], "@")
+		return name, nil
+	}
+	return ref, nil
 }

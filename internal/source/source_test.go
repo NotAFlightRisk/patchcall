@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -51,6 +52,53 @@ func TestResolveReadsTheSourceLabelForUnmappedImages(t *testing.T) {
 	})
 	if got.Repo != "someone/thing" || got.Version != "1.2.3" || got.VersionFrom != "tag" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestResolveLeavesRepackagedImagesUnmapped(t *testing.T) {
+	labels := map[string]string{
+		"lscr.io/linuxserver/plex:latest": "https://github.com/linuxserver/docker-plex",
+		"ghcr.io/hotio/prowlarr:release":  "https://github.com/hotio/prowlarr/tree/release",
+	}
+	for image, source := range labels {
+		got := resolver(t).Resolve(context.Background(), Workload{
+			Image:  image,
+			Labels: map[string]string{"org.opencontainers.image.source": source},
+		})
+		if got.Repo != "" || !strings.Contains(got.Problem, "overrides") {
+			t.Errorf("%s: want the overrides hint, got %+v", image, got)
+		}
+	}
+}
+
+func TestWorkloadsNameAnImageThatANewerPullUntagged(t *testing.T) {
+	var created string
+	docker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/containers/json":
+			w.Write([]byte(`[{"Id":"c1","Names":["/db"],"Image":"sha256:old","ImageID":"sha256:old"}]`))
+		case "/images/sha256:old/json":
+			w.Write([]byte(`{"RepoTags":[],"RepoDigests":["postgres@sha256:old"]}`))
+		case "/containers/c1/json":
+			fmt.Fprintf(w, `{"Config":{"Image":%q}}`, created)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer docker.Close()
+	d, err := NewDocker(strings.Replace(docker.URL, "http", "tcp", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ created, want string }{
+		{"postgres:16-alpine", "postgres:16-alpine"},
+		{"sha256:old", "postgres"},
+	} {
+		created = c.created
+		got, err := d.Workloads(context.Background())
+		if err != nil || len(got) != 1 || got[0].Image != c.want {
+			t.Errorf("created from %q: got %+v, %v, want %s", c.created, got, err, c.want)
+		}
 	}
 }
 
