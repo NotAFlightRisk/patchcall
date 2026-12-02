@@ -2,6 +2,7 @@ package notify
 
 import (
 	"cmp"
+	"context"
 	"crypto/tls"
 	"fmt"
 	"mime"
@@ -13,7 +14,7 @@ import (
 )
 
 // mail sends over smtp:// (STARTTLS when offered) or smtps://, logging in if the URL has a user
-func mail(cfg Config, m Message) error {
+func mail(ctx context.Context, cfg Config, m Message) error {
 	server, err := url.Parse(cfg.SMTPURL)
 	if err != nil {
 		return err
@@ -23,18 +24,21 @@ func mail(cfg Config, m Message) error {
 	dialer := &net.Dialer{Timeout: 30 * time.Second}
 	var conn net.Conn
 	if server.Scheme == "smtps" {
-		conn, err = tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(host, cmp.Or(port, "465")), secure)
+		conn, err = (&tls.Dialer{NetDialer: dialer, Config: secure}).
+			DialContext(ctx, "tcp", net.JoinHostPort(host, cmp.Or(port, "465")))
 	} else {
-		conn, err = dialer.Dial("tcp", net.JoinHostPort(host, cmp.Or(port, "587")))
+		conn, err = dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, cmp.Or(port, "587")))
 	}
 	if err != nil {
 		return err
 	}
+	defer conn.Close()
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	conn.SetDeadline(time.Now().Add(time.Minute))
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
 		return err
 	}
-	defer client.Close()
 	if ok, _ := client.Extension("STARTTLS"); ok && server.Scheme != "smtps" {
 		if err := client.StartTLS(secure); err != nil {
 			return err

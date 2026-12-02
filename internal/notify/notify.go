@@ -61,6 +61,7 @@ func New(cfg Config, client *http.Client) *Notifier {
 		if err != nil {
 			return err
 		}
+		topic.Path = strings.TrimRight(topic.Path, "/")
 		base := *topic
 		base.Path = path.Dir(topic.Path)
 		priority := 3
@@ -89,8 +90,8 @@ func New(cfg Config, client *http.Client) *Notifier {
 		return n.post(ctx, cfg.AppriseURL, "", "",
 			map[string]string{"title": m.Title, "body": m.Body, "type": "warning"})
 	})
-	add("email", cfg.SMTPURL, func(_ context.Context, m Message) error {
-		return mail(cfg, m)
+	add("email", cfg.SMTPURL, func(ctx context.Context, m Message) error {
+		return mail(ctx, cfg, m)
 	})
 	return n
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -26,6 +27,9 @@ const (
 	Quiet       Status = "quiet"
 	Untracked   Status = "untracked"
 )
+
+// ntfy refuses a message of 4 KB or more, so the rest wait on the page
+const alertBytes = 3000
 
 var urgency = map[Status]int{Affected: 0, Unavailable: 1, Unmapped: 2, Unknown: 2, Stale: 3,
 	Watch: 4, Clear: 5, Quiet: 6, Untracked: 7}
@@ -80,20 +84,25 @@ func byUrgency(a, b App) int {
 }
 
 func (c *Checker) message(app App, fresh []match.Hit) notify.Message {
-	urgent := false
-	lines := []string{fmt.Sprintf("%d new advisor%s. Move to %s.", len(fresh),
-		plural(len(fresh), "y", "ies"), app.MoveTo), ""}
-	for _, hit := range fresh {
-		line := fmt.Sprintf("%s %s: %s", strings.ToUpper(hit.Severity), hit.ID, hit.Summary)
+	urgent := slices.ContainsFunc(fresh, func(hit match.Hit) bool {
+		return hit.KEV || match.Rank(hit.Severity) >= match.Rank("high")
+	})
+	body := fmt.Sprintf("%d new advisor%s. Move to %s.\n", len(fresh),
+		plural(len(fresh), "y", "ies"), app.MoveTo)
+	for i, hit := range fresh {
+		line := fmt.Sprintf("\n%s %s: %s", strings.ToUpper(hit.Severity), hit.ID, hit.Summary)
 		if hit.KEV {
 			line += " (actively exploited)"
 		}
-		lines = append(lines, line)
-		urgent = urgent || hit.KEV || match.Rank(hit.Severity) >= match.Rank("high")
+		if len(body)+len(line) > alertBytes {
+			body += fmt.Sprintf("\nAnd %d more on the page.", len(fresh)-i)
+			break
+		}
+		body += line
 	}
 	return notify.Message{
 		Title:      fmt.Sprintf("%s %s needs patching", app.Name, app.Version),
-		Body:       strings.Join(lines, "\n"),
+		Body:       body,
 		URL:        cmp.Or(c.opts.PublicURL, fresh[0].URL),
 		Urgent:     urgent,
 		App:        app.Name,
