@@ -26,17 +26,14 @@ import (
 var version = "dev"
 
 func main() {
-	once := flag.Bool("once", false, "check once, print what it found and exit (1 if anything needs patching)")
+	once := flag.Bool("once", false, "check once, print what it found and exit "+
+		"(1 if anything needs patching, 2 if it couldn't see everything)")
 	render := flag.String("render", "", "check once and write the page as static files into this directory")
 	extra := flag.String("extra", "", "with --render, a template file that fills the page's head and banner blocks")
 	testNotify := flag.Bool("test-notify", false, "send a test alert to every channel and exit")
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the server on PATCHCALL_PORT answers")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
-
-	level := slog.LevelInfo
-	level.UnmarshalText([]byte(env("PATCHCALL_LOG_LEVEL", "info")))
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 
 	addr := net.JoinHostPort(env("PATCHCALL_HOST", "127.0.0.1"), env("PATCHCALL_PORT", "7282"))
 	switch {
@@ -46,6 +43,12 @@ func main() {
 	case *healthcheck:
 		os.Exit(probe(addr))
 	}
+
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(env("PATCHCALL_LOG_LEVEL", "info"))); err != nil {
+		fail("PATCHCALL_LOG_LEVEL wants debug, info, warn or error", err)
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 
 	interval, err := time.ParseDuration(env("PATCHCALL_INTERVAL", "6h"))
 	if err != nil || interval < time.Minute {
@@ -84,10 +87,13 @@ func main() {
 	case *testNotify:
 		testAlert(ctx, checker.Notifier())
 	case *once:
-		report := checker.Run(ctx, true)
+		report := checker.Run(ctx, false)
 		report.Print(os.Stdout)
-		if report.Count(check.Affected) > 0 {
+		switch {
+		case report.Count(check.Affected) > 0:
 			os.Exit(1)
+		case report.Blind():
+			os.Exit(2)
 		}
 	case *render != "":
 		if err := web.Render(*render, checker.Run(ctx, false), version, *extra); err != nil {

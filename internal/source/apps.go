@@ -1,9 +1,11 @@
 package source
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -56,7 +58,7 @@ func LoadMap(overrides string) (Map, error) {
 
 func (m Map) add(raw []byte, fromFile bool) error {
 	var apps []App
-	if err := yaml.Unmarshal(raw, &apps); err != nil {
+	if err := strict(raw, &apps); err != nil {
 		return err
 	}
 	for _, app := range apps {
@@ -67,6 +69,16 @@ func (m Map) add(raw []byte, fromFile bool) error {
 		for _, image := range app.Images {
 			m[ParseRef(image).Name()] = app
 		}
+	}
+	return nil
+}
+
+// strict refuses keys it doesn't know, so a typo can't quietly do nothing
+func strict(raw []byte, out any) error {
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(out); !errors.Is(err, io.EOF) {
+		return err
 	}
 	return nil
 }

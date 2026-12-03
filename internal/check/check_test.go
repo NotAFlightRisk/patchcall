@@ -98,6 +98,14 @@ func TestRunAlertsOncePerAdvisory(t *testing.T) {
 	}
 }
 
+func TestRunWithoutAlertsLeavesTheStateFileAlone(t *testing.T) {
+	fx := newFixture(t)
+	fx.checker.Run(context.Background(), false)
+	if _, err := os.Stat(fx.checker.opts.StateFile); err == nil {
+		t.Error("a run that doesn't alert wrote the state file, so it can undo the server's")
+	}
+}
+
 func TestMessageFitsNtfyAndCountsWhatItLeftOut(t *testing.T) {
 	hits := make([]match.Hit, 40)
 	for i := range hits {

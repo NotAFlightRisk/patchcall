@@ -131,6 +131,32 @@ func TestOverridesWinOverTheBundledMap(t *testing.T) {
 	}
 }
 
+func TestOverridesRefuseKeysTheyDontKnow(t *testing.T) {
+	file := t.TempDir() + "/overrides.yaml"
+	writeFile(t, file, "- images: [jellyfin/jellyfin]\n  untrack: Patched by hand\n")
+	if _, err := LoadMap(file); err == nil || !strings.Contains(err.Error(), "untrack") {
+		t.Errorf("want an error naming the typo, got %v", err)
+	}
+}
+
+func TestAnEmptyOverridesFileStillLoads(t *testing.T) {
+	file := t.TempDir() + "/overrides.yaml"
+	for _, body := range []string{"", "# nothing here yet\n"} {
+		writeFile(t, file, body)
+		if _, err := LoadMap(file); err != nil {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+}
+
+func TestInventoryRefusesKeysItDoesntKnow(t *testing.T) {
+	file := t.TempDir() + "/inventory.yaml"
+	writeFile(t, file, "- {name: Nextcloud, image: nextcloud, verison: 33.0.2}\n")
+	if _, err := Inventory(file); err == nil || !strings.Contains(err.Error(), "verison") {
+		t.Errorf("want an error naming the typo, got %v", err)
+	}
+}
+
 func TestVersionFromDigestMatchesWithHeadRequestsOnly(t *testing.T) {
 	var gets int
 	registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

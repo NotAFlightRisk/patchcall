@@ -191,10 +191,12 @@ The page at [localhost:7282](http://localhost:7282) is the whole thing. Patch-no
 A few one-off commands, handy for cron or a quick look:
 
 ```bash
-patchcall --once          # check now, print it, exit 1 if anything needs patching
+patchcall --once          # check now and print it
 patchcall --render out/   # check now and write the page out as static files
 patchcall --test-notify   # send a test alert everywhere that's set up
 ```
+
+`--once` exits 1 if anything needs patching, or 2 if nothing does but it couldn't see everything (Docker's unreachable, say). It doesn't send alerts, since that's the server's job.
 
 ---
 

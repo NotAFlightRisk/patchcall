@@ -28,17 +28,12 @@ var tones = map[string]string{"ok": "#62d394", "affected": "#ff7f6b", "blind": "
 	"pending": "#f2b84f"}
 
 var funcs = template.FuncMap{
-	"join":  strings.Join,
-	"sub":   func(a, b int) int { return a - b },
-	"lower": strings.ToLower,
-	"iso":   func(t time.Time) string { return t.Format(time.RFC3339) },
-	"clock": func(t time.Time) string { return t.Local().Format("Mon 15:04") },
-	"plural": func(n int, one, many string) string {
-		if n == 1 {
-			return one
-		}
-		return many
-	},
+	"join":   strings.Join,
+	"sub":    func(a, b int) int { return a - b },
+	"lower":  strings.ToLower,
+	"iso":    func(t time.Time) string { return t.Format(time.RFC3339) },
+	"clock":  func(t time.Time) string { return t.Local().Format("Mon 15:04") },
+	"plural": plural,
 	"stateLabel": func(s check.Status) string {
 		return map[check.Status]string{check.Unknown: "Version unknown", check.Unmapped: "Unmapped",
 			check.Unavailable: "Source unavailable", check.Stale: "Stale data"}[s]
