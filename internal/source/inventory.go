@@ -3,8 +3,6 @@ package source
 import (
 	"fmt"
 	"os"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // Inventory reads a hand-written list of apps, for things that don't run in Docker
@@ -13,13 +11,14 @@ func Inventory(file string) ([]Workload, error) {
 	if err != nil {
 		return nil, err
 	}
-	var entries []struct {
+	type entry struct {
 		Name    string `yaml:"name"`
 		Image   string `yaml:"image"`
 		Repo    string `yaml:"repo"`
 		Version string `yaml:"version"`
 	}
-	if err := yaml.Unmarshal(raw, &entries); err != nil {
+	var entries []entry
+	if err := strict(raw, &entries); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	out := make([]Workload, 0, len(entries))

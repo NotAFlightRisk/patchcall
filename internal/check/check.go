@@ -92,7 +92,7 @@ func (c *Checker) Loop(ctx context.Context) {
 	}
 }
 
-// Run does one full check, alerting on new matches when alert is set
+// Run does one full check, alerting on new matches and saving state when alert is set
 func (c *Checker) Run(ctx context.Context, alert bool) Report {
 	report := Report{Checked: time.Now(), Next: time.Now().Add(c.opts.Interval),
 		Source: "Docker", Channels: c.notifier.Names()}
@@ -146,14 +146,16 @@ func (c *Checker) Run(ctx context.Context, alert bool) Report {
 		c.fetcher.Forget()
 	}
 	c.state.Pages, c.state.KEV = c.fetcher.Pages, c.fetcher.KEV
-	if err := c.state.save(c.opts.StateFile); err != nil {
-		problem("Couldn't save state, so alerts are held back until it can", err)
-	} else if alert {
-		for _, err := range c.alert(ctx, report.Apps) {
-			problem("A notification didn't go out, it'll be retried next check", err)
-		}
+	if alert {
 		if err := c.state.save(c.opts.StateFile); err != nil {
-			problem("Couldn't save state", err)
+			problem("Couldn't save state, so alerts are held back until it can", err)
+		} else {
+			for _, err := range c.alert(ctx, report.Apps) {
+				problem("A notification didn't go out, it'll be retried next check", err)
+			}
+			if err := c.state.save(c.opts.StateFile); err != nil {
+				problem("Couldn't save state", err)
+			}
 		}
 	}
 	report.Feed = c.state.Feed
