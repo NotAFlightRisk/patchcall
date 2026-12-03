@@ -2,6 +2,8 @@ package web
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +17,7 @@ import (
 )
 
 func TestGuardTurnsAwayUnknownHostnames(t *testing.T) {
-	server := Server{Allowed: []string{"patchcall.home.lan"}}
+	server := Server{Allowed: ParseHosts("patchcall.home.lan, nas.lan:7282,,")}
 	handler := server.guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	cases := map[string]int{
 		"localhost:7282":          http.StatusOK,
@@ -23,7 +25,8 @@ func TestGuardTurnsAwayUnknownHostnames(t *testing.T) {
 		"[::1]:7282":              http.StatusOK,
 		"patchcall.home.lan":      http.StatusOK,
 		"PATCHCALL.home.lan.:443": http.StatusOK,
-		"evil.example.com":        http.StatusForbidden,
+		"nas.lan:7282":            http.StatusOK,
+		"evil.example.com:7282":   http.StatusForbidden,
 	}
 	for host, want := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -33,6 +36,33 @@ func TestGuardTurnsAwayUnknownHostnames(t *testing.T) {
 		if res.Code != want {
 			t.Errorf("%s: got %d, want %d", host, res.Code, want)
 		}
+		if want == http.StatusForbidden && !strings.Contains(res.Body.String(), `"evil.example.com"`) {
+			t.Errorf("%s: 403 says %q", host, res.Body.String())
+		}
+	}
+}
+
+func TestStatusSaysWhileTheFirstCheckIsRunning(t *testing.T) {
+	checker, err := check.New(check.Options{Inventory: "unused.yaml", StateFile: t.TempDir() + "/state.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := (&Server{Checker: checker}).Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pending := range []bool{true, false} {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "http://localhost/api/status", nil))
+		var status struct {
+			Pending bool            `json:"pending"`
+			Apps    json.RawMessage `json:"apps"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &status); err != nil ||
+			status.Pending != pending || string(status.Apps) != "[]" {
+			t.Errorf("status = %s", res.Body.String())
+		}
+		checker.Run(context.Background(), false)
 	}
 }
 
@@ -69,6 +99,8 @@ func TestPageRendersEveryState(t *testing.T) {
 			Result: match.Result{MoveTo: "1.36.0", Hits: []match.Hit{{Advisory: match.Advisory{
 				ID: "GHSA-1", Severity: "high", Summary: "<script>"}, Fix: "1.36.0", KEV: true}}}},
 		{Resolved: source.Resolved{Name: "Open WebUI", Problem: "No version"}, Status: check.Unknown},
+		{Resolved: source.Resolved{Name: "bugsink", Image: "bugsink/bugsink:2",
+			Containers: []string{"bugsink-bugsink-1"}}, Status: check.Unmapped},
 		{Resolved: source.Resolved{Name: "postgres", Untracked: "No advisories"}, Status: check.Untracked},
 		{Resolved: source.Resolved{Name: "Immich", Version: "2.7.0"}, Status: check.Watch,
 			Result: match.Result{Unreadable: []match.Hit{{Advisory: match.Advisory{ID: "GHSA-2"}, Fix: "3.0"}},
@@ -80,7 +112,8 @@ func TestPageRendersEveryState(t *testing.T) {
 	}
 	html := out.String()
 	for _, want := range []string{"1 app to patch", "1.36.0", "Exploited in the wild", "No version",
-		"Not covered", "&lt;script&gt;", "Worth a look by hand", "1 to check by hand", "No fix out yet"} {
+		"Not covered", "&lt;script&gt;", "Worth a look by hand", "1 to check by hand", "No fix out yet",
+		"bugsink-bugsink-1 · bugsink/bugsink:2"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("page is missing %q", want)
 		}

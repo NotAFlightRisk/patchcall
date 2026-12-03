@@ -155,7 +155,7 @@
 </html>
 
 {{- define "where"}}
-<p class="where">{{with .Containers}}{{join . ", "}}{{else}}{{.Image}}{{end}}{{with .Repo}} · <a href="https://github.com/{{.}}/security/advisories">{{.}}</a>{{end}}</p>
+<p class="where">{{with .Containers}}{{join . ", "}}{{else}}{{.Image}}{{end}}{{with .Repo}} · <a href="https://github.com/{{.}}/security/advisories">{{.}}</a>{{else}}{{if .Containers}} · {{.Image}}{{end}}{{end}}</p>
 {{- end}}
 
 {{- define "hits"}}

@@ -150,6 +150,18 @@ func TestRunRetriesSoonWhenItCantListWhatsRunning(t *testing.T) {
 	}
 }
 
+func TestRunRetriesSoonOnlyWhenGitHubIsUnreachable(t *testing.T) {
+	fx := newFixture(t)
+	cases := map[string]bool{"http://127.0.0.1:1": true, fx.checker.fetcher.API + "/gone": false}
+	for api, soon := range cases {
+		fx.checker.fetcher.API = api
+		report := fx.checker.Run(context.Background(), false)
+		if got := time.Until(report.Next) < 2*time.Minute; got != soon {
+			t.Errorf("%s: next check in %s", api, time.Until(report.Next).Round(time.Second))
+		}
+	}
+}
+
 func TestStateSurvivesARestart(t *testing.T) {
 	fx := newFixture(t)
 	fx.checker.Run(context.Background(), true)
