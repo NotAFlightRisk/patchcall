@@ -196,7 +196,14 @@ func (s *Server) Handler() (http.Handler, error) {
 	})
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "application/json", func(buf *bytes.Buffer) error {
-			return json.NewEncoder(buf).Encode(s.Checker.Report())
+			report := s.Checker.Report()
+			if report.Apps == nil {
+				report.Apps = []check.App{}
+			}
+			return json.NewEncoder(buf).Encode(struct {
+				check.Report
+				Pending bool `json:"pending"`
+			}{report, report.Checked.IsZero()})
 		})
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -223,23 +230,37 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			"form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		if r.URL.Path != "/healthz" && !s.allowed(r.Host) {
+		if host := hostname(r.Host); r.URL.Path != "/healthz" && !s.allowed(host) {
 			http.Error(w, fmt.Sprintf("Patchcall doesn't answer to %q. Add it to "+
-				"PATCHCALL_ALLOWED_HOSTS if that's how you reach it.", r.Host), http.StatusForbidden)
+				"PATCHCALL_ALLOWED_HOSTS if that's how you reach it.", host), http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (s *Server) allowed(hostport string) bool {
+func (s *Server) allowed(host string) bool {
+	return net.ParseIP(host) != nil || host == "localhost" ||
+		slices.Contains(s.Allowed, "*") || slices.Contains(s.Allowed, host)
+}
+
+// ParseHosts reads a comma separated list of hostnames, shrugging off spaces and ports
+func ParseHosts(list string) []string {
+	var hosts []string
+	for _, entry := range strings.Split(list, ",") {
+		if host := hostname(strings.TrimSpace(entry)); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts
+}
+
+func hostname(hostport string) string {
 	host, _, err := net.SplitHostPort(hostport)
 	if err != nil {
 		host = hostport
 	}
-	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
-	return net.ParseIP(host) != nil || host == "localhost" ||
-		slices.Contains(s.Allowed, "*") || slices.Contains(s.Allowed, host)
+	return strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
 }
 
 // Render writes the page as static files, with an optional template file filling its

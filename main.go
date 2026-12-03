@@ -100,7 +100,7 @@ func main() {
 
 func serve(ctx context.Context, addr string, checker *check.Checker) {
 	server := web.Server{Checker: checker, Version: version,
-		Allowed: strings.Split(strings.ToLower(os.Getenv("PATCHCALL_ALLOWED_HOSTS")), ",")}
+		Allowed: web.ParseHosts(os.Getenv("PATCHCALL_ALLOWED_HOSTS"))}
 	handler, err := server.Handler()
 	if err != nil {
 		fail("page templates are broken", err)

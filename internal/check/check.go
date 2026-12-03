@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -128,8 +129,9 @@ func (c *Checker) Run(ctx context.Context, alert bool) Report {
 		resolved = append(resolved, resolver.Resolve(ctx, w))
 	}
 	var limited *feed.RateLimited
+	var unreachable bool
 	for _, r := range group(resolved) {
-		app := c.assess(ctx, r, exploited, &limited)
+		app := c.assess(ctx, r, exploited, &limited, &unreachable)
 		report.Apps = append(report.Apps, app)
 	}
 	slices.SortStableFunc(report.Apps, byUrgency)
@@ -138,6 +140,9 @@ func (c *Checker) Run(ctx context.Context, alert bool) Report {
 			report.Next = retry
 		}
 	} else {
+		if unreachable {
+			report.Next = time.Now().Add(min(time.Minute, c.opts.Interval))
+		}
 		c.fetcher.Forget()
 	}
 	c.state.Pages, c.state.KEV = c.fetcher.Pages, c.fetcher.KEV
@@ -181,7 +186,7 @@ func group(resolved []source.Resolved) []source.Resolved {
 }
 
 func (c *Checker) assess(ctx context.Context, r source.Resolved, exploited map[string]bool,
-	limited **feed.RateLimited) App {
+	limited **feed.RateLimited, unreachable *bool) App {
 	app := App{Resolved: r, Status: Unknown}
 	if r.Untracked != "" {
 		app.Status = Untracked
@@ -209,6 +214,9 @@ func (c *Checker) assess(ctx context.Context, r source.Resolved, exploited map[s
 		var hitLimit feed.RateLimited
 		if errors.As(err, &hitLimit) {
 			*limited = &hitLimit
+		}
+		if errors.As(err, new(net.Error)) {
+			*unreachable = true
 		}
 		cached, ok := c.fetcher.Cached(r.Repo)
 		app.Problem = fetchProblem(err, ok)
