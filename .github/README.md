@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-<img src="./screenshot.png" alt="Patchcall's status page: a headline saying 4 apps to patch, then a row each for Jellyfin and Nextcloud, with the version running, the version to move to and the advisories that caught it" width="800" />
+<img src="https://raw.githubusercontent.com/NotAFlightRisk/patchcall/main/.github/screenshot.png" alt="Patchcall's status page: a headline saying 4 apps to patch, then a row each for Jellyfin and Nextcloud, with the version running, the version to move to and the advisories that caught it" width="800" />
 </p>
 
 <details>
@@ -47,7 +47,7 @@ It knows the 50-odd most popular self-hosted images out of the box, and reads th
 
 ### Docker Compose
 
-This is the one to go for. Grab [`docker/compose.yaml`](../docker/compose.yaml) and start it:
+This is the one to go for. Grab [`docker/compose.yaml`](https://github.com/NotAFlightRisk/patchcall/blob/main/docker/compose.yaml) and start it:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/NotAFlightRisk/patchcall/main/docker/compose.yaml
@@ -169,7 +169,7 @@ If it maps an image to the wrong repo, can't find one, or picks up advisories fo
 | `unversioned` | A reason it can't be matched, shown instead of guessing |
 | `untracked` | A reason it isn't watched at all, which keeps it out of the way at the bottom |
 
-The version comes from, in order, the `env` above, the image's version label, a plain `VERSION` env var, the tag, and finally which version tag on the registry has the same digest as yours (so `:latest` works for most images). If an app you run should be in the bundled map, an issue or PR adding it to [`apps.yaml`](../internal/source/apps.yaml) would be really handy.
+The version comes from, in order, the `env` above, the image's version label, a plain `VERSION` env var, the tag, and finally which version tag on the registry has the same digest as yours (so `:latest` works for most images). If an app you run should be in the bundled map, an issue or PR adding it to [`apps.yaml`](https://github.com/NotAFlightRisk/patchcall/blob/main/internal/source/apps.yaml) would be really handy.
 
 ### Apps that aren't in Docker
 
@@ -212,7 +212,7 @@ patchcall --test-notify   # send a test alert everywhere that's set up
 <p  align="center">
   <a href="https://github.com/NotAFlightRisk"><img width="64" src="https://pixelflare.cc/iain/gif/penguin-dance.gif" /></a><br>
   <sup>
-    <i>Licensed under <a href="../LICENSE">MIT</a>, © <a href="https://peng.ly">NotAFlightRisk</a> 2026</i>
+    <i>Licensed under <a href="https://github.com/NotAFlightRisk/patchcall/blob/main/LICENSE">MIT</a>, © <a href="https://peng.ly">NotAFlightRisk</a> 2026</i>
   </sup>
 </p>
 
