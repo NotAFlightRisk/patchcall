@@ -62,6 +62,7 @@ jobs:
           if [ "$PUSHED" = "success" ]; then
             hub="$(echo "$HUB" | tr '[:upper:]' '[:lower:]')/${GITHUB_REPOSITORY##*/}"
             tags="$tags,$hub:${TAG#v},$hub:latest"
+            echo "hub=$hub" >> "$GITHUB_OUTPUT"
           fi
           echo "list=$tags" >> "$GITHUB_OUTPUT"
           echo "Pushing: $tags" >> "$GITHUB_STEP_SUMMARY"
@@ -77,5 +78,19 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ inputs.tag }}
             org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.description=Security advisories for the apps you self-host, matched against the versions you run
+          annotations: index:org.opencontainers.image.description=Security advisories for the apps you self-host, matched against the versions you run
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Fill in the DockerHub page
+        if: steps.dockerhub.outcome == 'success'
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ steps.tags.outputs.hub }}
+          short-description: Security advisories for the apps you self-host, matched against the versions you run
+          readme-filepath: .github/README.md
+          enable-url-completion: true
